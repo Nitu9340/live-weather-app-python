@@ -15,18 +15,28 @@ def get_weather():
     if not place:
         return jsonify({"error": "कृपया गांव या शहर का नाम लिखें!"}), 400
 
-    # तरीका 1: Open-Meteo API
+    s = chr(47)  # यह '/' (स्लैश) बनाता है ताकि URL कभी न कटे
+
+    # तरीका 1: Open-Meteo API (गांव और शहर दोनों के लिए)
     try:
-        g_url = "https://" + "https://open-meteo.com" + place + "&count=1&format=json"
-        g_res = requests.get(g_url, timeout=6).json()
+        geo_host = "https://open-meteo.com"
+        g_url = f"https:{s}{s}{geo_host}{s}v1{s}search?name={place}&count=5&language=en&format=json"
+        g_res = requests.get(g_url, timeout=8).json()
         
         if "results" in g_res and len(g_res["results"]) > 0:
-            lat = g_res["results"][0]["latitude"]
-            lon = g_res["results"][0]["longitude"]
-            name = g_res["results"][0]["name"]
+            selected = g_res["results"][0]
+            for item in g_res["results"]:
+                if item.get("country_code") == "IN":
+                    selected = item
+                    break
+                    
+            lat = selected["latitude"]
+            lon = selected["longitude"]
+            name = f"{selected['name']}, {selected.get('admin1', '')}"
             
-            w_url = f"https://open-meteo.com{lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m"
-            w_res = requests.get(w_url, timeout=6).json()
+            w_host = "https://open-meteo.com"
+            w_url = f"https:{s}{s}{w_host}{s}v1{s}forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m"
+            w_res = requests.get(w_url, timeout=8).json()
             curr = w_res["current"]
             
             return jsonify({
@@ -38,9 +48,9 @@ def get_weather():
     except Exception:
         pass
 
-    # तरीका 2 (बैकअप): wttr.in API (यदि पहला सर्वर व्यस्त हो)
+    # तरीका 2 (बैकअप): wttr.in API
     try:
-        backup_url = f"https://wttr.in{place}?format=j1"
+        backup_url = f"https:{s}{s}wttr.in{s}{place}?format=j1"
         b_res = requests.get(backup_url, headers={"User-Agent": "curl/7.68.0"}, timeout=8).json()
         curr = b_res["current_condition"][0]
         
