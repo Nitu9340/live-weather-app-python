@@ -13,45 +13,45 @@ def get_weather():
     place = user_data.get("city", "").strip()
     
     if not place:
-        return jsonify({"error": "कृपया गांव, शहर या पिनकोड लिखें!"}), 400
+        return jsonify({"error": "कृपया गांव या शहर का नाम लिखें!"}), 400
 
+    # तरीका 1: Open-Meteo API
     try:
-        # Open-Meteo की तेज़ सर्च API (यह Render सर्वर पर कभी ब्लॉक नहीं होती)
-        geo_domain = "geocoding-api." + "open-meteo.com"
-        geo_url = f"https://{geo_domain}/v1/search?name={place}&count=5&language=en&format=json"
-        geo_res = requests.get(geo_url, timeout=10).json()
+        g_url = "https://" + "https://open-meteo.com" + place + "&count=1&format=json"
+        g_res = requests.get(g_url, timeout=6).json()
         
-        if "results" not in geo_res:
-            return jsonify({"error": "यह जगह नहीं मिली! कृपया सही स्पेलिंग या पास के कस्बे का नाम डालें।"}), 404
+        if "results" in g_res and len(g_res["results"]) > 0:
+            lat = g_res["results"][0]["latitude"]
+            lon = g_res["results"][0]["longitude"]
+            name = g_res["results"][0]["name"]
             
-        # भारत (India) की लोकेशन को प्राथमिकता देना
-        selected = geo_res["results"][0]
-        for item in geo_res["results"]:
-            if item.get("country_code") == "IN":
-                selected = item
-                break
-                
-        lat = selected["latitude"]
-        lon = selected["longitude"]
-        display_name = f"{selected['name']}, {selected.get('admin1', '')}"
+            w_url = f"https://open-meteo.com{lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m"
+            w_res = requests.get(w_url, timeout=6).json()
+            curr = w_res["current"]
+            
+            return jsonify({
+                "city": name,
+                "temp": curr["temperature_2m"],
+                "humidity": curr["relative_humidity_2m"],
+                "condition": f"हवा की गति: {curr['wind_speed_10m']} km/h"
+            })
+    except Exception:
+        pass
 
-        # लाइव मौसम निकालना
-        weather_domain = "api." + "open-meteo.com"
-        weather_url = f"https://{weather_domain}/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m"
-        w_res = requests.get(weather_url, timeout=10).json()
+    # तरीका 2 (बैकअप): wttr.in API (यदि पहला सर्वर व्यस्त हो)
+    try:
+        backup_url = f"https://wttr.in{place}?format=j1"
+        b_res = requests.get(backup_url, headers={"User-Agent": "curl/7.68.0"}, timeout=8).json()
+        curr = b_res["current_condition"][0]
         
-        current = w_res["current"]
-        result = {
-            "city": display_name,
-            "temp": current["temperature_2m"],
-            "humidity": current["relative_humidity_2m"],
-            "condition": f"हवा की गति: {current['wind_speed_10m']} km/h"
-        }
-        return jsonify(result)
-        
+        return jsonify({
+            "city": place.capitalize(),
+            "temp": curr["temp_C"],
+            "humidity": curr["humidity"],
+            "condition": curr["weatherDesc"][0]["value"]
+        })
     except Exception as e:
-        print("Error:", e)
-        return jsonify({"error": "सर्वर व्यस्त है, कृपया 2 सेकंड बाद फिर से प्रयास करें।"}), 500
+        return jsonify({"error": f"सर्वर एरर: {str(e)}"}), 500
 
 if __name__ == "__main__":
     app.run(debug=True)
