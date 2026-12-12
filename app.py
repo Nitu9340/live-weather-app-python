@@ -16,22 +16,26 @@ def get_weather():
         return jsonify({"error": "कृपया गांव, शहर या पिनकोड लिखें!"}), 400
 
     try:
-        # 1. OpenStreetMap API से किसी भी छोटे गांव, शहर या पिनकोड की लोकेशन निकालना
-        nom_domain = "nominatim." + "openstreetmap.org"
-        geo_url = f"https://{nom_domain}/search?q={place}, India&format=json&limit=1"
-        headers = {"User-Agent": "StudentWeatherApp/1.0"}
+        # Open-Meteo की तेज़ सर्च API (यह Render सर्वर पर कभी ब्लॉक नहीं होती)
+        geo_domain = "geocoding-api." + "open-meteo.com"
+        geo_url = f"https://{geo_domain}/v1/search?name={place}&count=5&language=en&format=json"
+        geo_res = requests.get(geo_url, timeout=10).json()
         
-        geo_res = requests.get(geo_url, headers=headers, timeout=10).json()
-        
-        if not geo_res:
-            return jsonify({"error": "यह गांव या शहर नहीं मिला! कृपया सही स्पेलिंग या पिनकोड डालें।"}), 404
+        if "results" not in geo_res:
+            return jsonify({"error": "यह जगह नहीं मिली! कृपया सही स्पेलिंग या पास के कस्बे का नाम डालें।"}), 404
             
-        lat = geo_res[0]["lat"]
-        lon = geo_res[0]["lon"]
-        # पूरा नाम (गांव + जिला/राज्य) निकालना
-        display_name = geo_res[0]["display_name"].split(",")[0]
+        # भारत (India) की लोकेशन को प्राथमिकता देना
+        selected = geo_res["results"][0]
+        for item in geo_res["results"]:
+            if item.get("country_code") == "IN":
+                selected = item
+                break
+                
+        lat = selected["latitude"]
+        lon = selected["longitude"]
+        display_name = f"{selected['name']}, {selected.get('admin1', '')}"
 
-        # 2. उस लोकेशन का लाइव मौसम निकालना
+        # लाइव मौसम निकालना
         weather_domain = "api." + "open-meteo.com"
         weather_url = f"https://{weather_domain}/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m"
         w_res = requests.get(weather_url, timeout=10).json()
@@ -47,7 +51,7 @@ def get_weather():
         
     except Exception as e:
         print("Error:", e)
-        return jsonify({"error": "इंटरनेट या सर्वर में समस्या है, कृपया फिर से प्रयास करें।"}), 500
+        return jsonify({"error": "सर्वर व्यस्त है, कृपया 2 सेकंड बाद फिर से प्रयास करें।"}), 500
 
 if __name__ == "__main__":
     app.run(debug=True)
